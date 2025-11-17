@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ESP32 3D Realista — Protoboard Branca</title>
+<style>
+  :root{
+    --bg:#181818; --panel:#ffffff; --accent:#2e8af7;
+  }
+  html,body{height:100%; margin:0; background:var(--bg); font-family:Arial,Helvetica,sans-serif; color:#fff;}
+  /* LATERAL: menu fixo, centralizado verticalmente */
+  #projectInfo{
+    position:fixed;
+    left:24px;
+    top:50%;
+    transform:translateY(-50%);
+    width:240px;
+    padding:22px;
+    background:var(--panel);
+    color:#111;
+    border-radius:18px;
+    box-shadow:0 18px 40px rgba(0,0,0,0.6);
+    z-index:40;
+    text-align:center;
+  }
+  #projectInfo h2{margin:0 0 12px; font-size:18px;}
+  .infoBtn{
+    display:block;
+    width:100%;
+    background:var(--accent);
+    color:#fff;
+    border:none;
+    padding:12px;
+    margin:10px 0;
+    border-radius:10px;
+    cursor:pointer;
+    font-weight:700;
+    font-size:15px;
+    transition:transform .14s ease, box-shadow .14s ease;
+  }
+  .infoBtn:hover{ transform:translateY(-3px); box-shadow:0 8px 20px rgba(46,138,247,0.18); }
+  /* Caixa de texto (painel que abre) */
+  #textBox{
+    position:fixed;
+    left:290px;
+    top:50%;
+    transform:translateY(-50%) translateX(-12px);
+    width:420px;
+    max-height:72vh;
+    overflow:auto;
+    padding:20px 22px;
+    background:var(--panel);
+    color:#111;
+    border-radius:14px;
+    box-shadow:0 30px 60px rgba(0,0,0,0.6);
+    z-index:45;
+    display:none;
+    opacity:0;
+    transition:opacity .28s ease, transform .28s cubic-bezier(.2,.85,.25,1);
+  }
+  #textBox.open{ display:block; opacity:1; transform:translateY(-50%) translateX(0); }
+  #closeTextBtn{
+    position:sticky; top:8px; float:right; background:#ff4d4d; color:white; border:none;
+    padding:6px 10px; border-radius:8px; cursor:pointer; box-shadow:0 8px 20px rgba(0,0,0,0.3);
+  }
+  #textBox h3{ margin:4px 0 10px; font-size:18px; }
+  #textBox p{ color:#222; font-size:14px; line-height:1.5; white-space:pre-wrap; margin:8px 0 14px; }
+  /* Painel 3D controles */
+  #info3d{ position:fixed; top:12px; right:12px; background:rgba(0,0,0,0.6); padding:12px 14px; border-radius:10px; z-index:30; }
+  #info3d h4{ margin:0 0 8px; color:#fff; font-size:15px; }
+  .ctrlBtn{ background:#0078ff; color:#fff; border:none; padding:8px 12px; margin-right:6px; border-radius:8px; cursor:pointer; }
+  .ctrlBtn:hover{ background:#0099ff; transform:translateY(-2px); }
+  /* Zoom controls bottom-right */
+  #zoomControls{ position:fixed; right:18px; bottom:18px; z-index:30; }
+  #zoomControls button{ margin-left:6px; }
+  /* Responsive adjustments */
+  @media (max-width:900px){
+    #projectInfo{ left:12px; width:200px; padding:16px; }
+    #textBox{ left:220px; width:340px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- MENU LATERAL -->
+<div id="projectInfo" aria-label="Menu informacoes">
+  <h2>Informações do Projeto</h2>
+  <button class="infoBtn" onclick="showText('resumo')">Resumo</button>
+  <button class="infoBtn" onclick="showText('fundamentacao')">Fundamentação</button>
+  <button class="infoBtn" onclick="showText('materiais')">Materiais / Métodos</button>
+  <button class="infoBtn" onclick="showText('resultados')">Resultados</button>
+  <button class="infoBtn" onclick="showText('conclusoes')">Conclusões</button>
+</div>
+
+<!-- PAINEL DE TEXTO (inserido dinamicamente) -->
+<div id="textBox" role="dialog" aria-labelledby="textTitle" aria-hidden="true"></div>
+
+<!-- CONTROLES 3D -->
+<div id="info3d" aria-hidden="false">
+  <h4>🔧 ESP32 3D Realista</h4>
+  <button id="reset" class="ctrlBtn" title="Resetar alarme">Resetar Alarme</button>
+  <button id="detectGas" class="ctrlBtn" title="Detectar gás">Detectar Gás</button>
+</div>
+
+<!-- ZOOM -->
+<div id="zoomControls">
+  <button id="zoomIn" class="ctrlBtn">🔍 Aproximar</button>
+  <button id="zoomOut" class="ctrlBtn">🔎 Afastar</button>
+</div>
+
+<!-- Three.js -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+
+<script>
+/* ===========================
+   TEXTOS ACADÊMICOS (reais)
+   =========================== */
+const textos = {
+  resumo: {
+    title: "1. Introdução — Resumo",
+    body:
+`O petróleo e seus derivados desempenham papel central na matriz energética. Vazamentos de hidrocarbonetos podem provocar impactos ambientais e riscos à saúde humana. Este projeto propõe um sistema de baixo custo baseado em ESP32 e sensor MQ-2 para detectar vazamentos de gás, acionar fechamento automático de válvula e emitir alertas em tempo real, com aplicação prevista para o Polo Industrial de Manaus.`
+  },
+  fundamentacao: {
+    title: "2. Fundamentação Teórica",
+    body:
+`A IoT (Internet das Coisas) e os conceitos da Indústria 4.0 permitem conectar sensores e executar decisões de controle em tempo real. Sensores da linha MQ (por exemplo MQ-2) detectam gases inflamáveis por variação de resistência de um semicondutor (SnO₂). Protocolos leves como MQTT e ferramentas como Node-RED favorecem a integração e monitoramento remoto.`
+  },
+  materiais: {
+    title: "3. Materiais e Métodos",
+    body:
+`Componente principais: ESP32 DevKit, sensor MQ-2 (detecta GLP, metano, propano, butano), servo MG996R para fechamento de válvula, LED para sinalização, buzzer e botão de reset. Montagem em protoboard e programação via Arduino IDE (biblioteca ESP32Servo). Leituras analógicas no GPIO 35; servo no GPIO 19; LED no GPIO 2; botão no GPIO 5 (pull-up).`
+  },
+  resultados: {
+    title: "4. Resultados Esperados",
+    body:
+`Espera-se detecção eficaz de vazamentos com acionamento automático da válvula e alertas visuais/sonoros. A integração com IoT permitirá armazenamento e notificações remotas. Desafios a considerar: calibração dos sensores e robustez da comunicação em ambientes industriais.`
+  },
+  conclusoes: {
+    title: "5. Considerações Finais",
+    body:
+`O protótipo virtual apresentou funcionalidade esperada em cenários simulados. Próximos passos: validação de campo, calibração fina do sensor MQ-2 e integração com sistemas de supervisão via MQTT/Node-RED para uso industrial.`
+  }
+};
+
+/* ===========================
+   ABRIR / FECHAR PAINEL DE TXT
+   - animação slide + fade
+   - botão X com sombra
+   - fechar clicando fora + ESC
+   =========================== */
+const textBox = document.getElementById('textBox');
+let currentOpen = null;
+
+function showText(key){
+  // se clicar no mesmo botão fecha
+  if(currentOpen === key){
+    closeText();
+    return;
+  }
+  currentOpen = key;
+  const data = textos[key];
+  textBox.innerHTML = `
+    <button id="closeTextBtn" aria-label="Fechar painel">X</button>
+    <h3 id="textTitle">${data.title}</h3>
+    <p>${data.body}</p>
+  `;
+  document.getElementById('closeTextBtn').addEventListener('click', closeText);
+  textBox.style.display = 'block';
+  setTimeout(()=> { textBox.classList.add('open'); textBox.setAttribute('aria-hidden','false'); }, 20);
+}
+
+// fechar com animação
+function closeText(){
+  currentOpen = null;
+  textBox.classList.remove('open');
+  textBox.setAttribute('aria-hidden','true');
+  setTimeout(()=> { textBox.style.display = 'none'; textBox.innerHTML = ''; }, 320);
+}
+// fechar ao clicar fora (exceto menu lateral)
+document.addEventListener('click', (e)=>{
+  if(!textBox.classList.contains('open')) return;
+  const withinBox = e.target.closest('#textBox');
+  const withinMenu = e.target.closest('#projectInfo');
+  if(!withinBox && !withinMenu) closeText();
+});
+window.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') closeText(); });
+
+/* ===========================
+   THREE.JS SCENE — 3D REALISTA
+   - sombras ativadas
+   - materials aprimorados
+   - protoboard branca com bump/texture
+   - sem vibração do protótipo
+   =========================== */
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x222222);
+
+// camera
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 1000);
+camera.position.set(7,5,9);
+camera.lookAt(0,0,0);
+
+// renderer
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+// lights
+const hemi = new THREE.HemisphereLight(0xaaaaaa, 0x222222, 0.35);
+scene.add(hemi);
+
+const dir = new THREE.DirectionalLight(0xffffff, 1.0);
+dir.position.set(5,10,7);
+dir.castShadow = true;
+dir.shadow.mapSize.set(2048,2048);
+dir.shadow.camera.near = 0.5;
+dir.shadow.camera.far = 50;
+dir.shadow.camera.left = -15;
+dir.shadow.camera.right = 15;
+dir.shadow.camera.top = 15;
+dir.shadow.camera.bottom = -15;
+scene.add(dir);
+
+const rim = new THREE.DirectionalLight(0x88aaff, 0.18);
+rim.position.set(-6,4,-5);
+scene.add(rim);
+
+// ground
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(80,80),
+  new THREE.MeshStandardMaterial({ color:0x0b0b0b, roughness:0.95, metalness:0 })
+);
+ground.rotation.x = -Math.PI/2;
+ground.position.y = -1.05;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ---------- procedural plastic texture + bump map ---------- */
+function makePlasticTexture(width=1024, height=1024){
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext('2d');
+
+  // base white
+  ctx.fillStyle = '#f7f7f7';
+  ctx.fillRect(0,0,width,height);
+
+  // faint horizontal grain
+  ctx.globalAlpha = 0.03;
+  ctx.fillStyle = '#000';
+  for(let y=0;y<height;y+=3){
+    ctx.fillRect(0, y + Math.random()*1.2, width, 1);
+  }
+  ctx.globalAlpha = 1;
+
+  // subtle linear vignette
+  const grad = ctx.createLinearGradient(0,0,0,height);
+  grad.addColorStop(0, 'rgba(0,0,0,0.02)');
+  grad.addColorStop(0.5, 'rgba(0,0,0,0.00)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.02)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,width,height);
+
+  // light noise dots
+  const img = ctx.getImageData(0,0,width,height);
+  for(let i=0;i<width*height*0.0025;i++){
+    const x = Math.floor(Math.random()*width);
+    const y = Math.floor(Math.random()*height);
+    const idx = (y*width + x) * 4;
+    const v = 230 + Math.random()*25;
+    img.data[idx] = img.data[idx+1] = img.data[idx+2] = v;
+    img.data[idx+3] = 30 + Math.random()*40;
+  }
+  ctx.putImageData(img,0,0);
+
+  return new THREE.CanvasTexture(canvas);
+}
+
+// bump map (grayscale) derived from same canvas but higher contrast
+function makeBumpTexture(width=512, height=512){
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext('2d');
+
+  // base neutral gray
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0,0,width,height);
+
+  // add noise lines
+  ctx.fillStyle = 'rgba(0,0,0,0.05)';
+  for(let y=0;y<height;y+=4){
+    ctx.fillRect(0, y + Math.random()*1.6, width, 1);
+  }
+
+  // add small speckle
+  const img = ctx.getImageData(0,0,width,height);
+  for(let i=0;i<width*height*0.002;i++){
+    const x = Math.floor(Math.random()*width);
+    const y = Math.floor(Math.random()*height);
+    const idx = (y*width + x) * 4;
+    const v = 120 + Math.random()*40;
+    img.data[idx] = img.data[idx+1] = img.data[idx+2] = v;
+    img.data[idx+3] = 255;
+  }
+  ctx.putImageData(img,0,0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2,2);
+  return tex;
+}
+
+const plasticMap = makePlasticTexture(1024,1024);
+plasticMap.wrapS = plasticMap.wrapT = THREE.RepeatWrapping;
+plasticMap.repeat.set(1.1,1.0);
+
+const bumpMap = makeBumpTexture(512,512);
+
+/* Protoboard base — MeshPhysicalMaterial for more realism */
+const baseMat = new THREE.MeshPhysicalMaterial({
+  map: plasticMap,
+  color: 0xf7f7f7,
+  roughness: 0.45,
+  metalness: 0.02,
+  clearcoat: 0.06,
+  clearcoatRoughness: 0.2,
+  reflectivity: 0.2,
+  sheen: 0.2,
+  sheenColor: new THREE.Color(0xffffff),
+  bumpMap: bumpMap,
+  bumpScale: 0.006
+});
+const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(10,0.4,8), baseMat);
+baseMesh.position.y = -1;
+baseMesh.castShadow = true;
+baseMesh.receiveShadow = true;
+scene.add(baseMesh);
+
+/* FUROS: rim and inner */
+const holeInnerMat = new THREE.MeshStandardMaterial({ color:0x666666, metalness:0.18, roughness:0.78 });
+const holeRimMat = new THREE.MeshStandardMaterial({ color:0xdadada, metalness:0.22, roughness:0.45 });
+
+for(let x=-4.5;x<=4.5;x+=0.5){
+  for(let z=-3.5;z<=3.5;z+=0.5){
+    // main cylinder (hole)
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.44,20), holeInnerMat);
+    hole.position.set(x,-0.8,z);
+    hole.castShadow = false;
+    hole.receiveShadow = true;
+    scene.add(hole);
+
+    // shallow rim for realism
+    const rimMesh = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.01, 8, 30), holeRimMat);
+    rimMesh.rotation.x = Math.PI/2;
+    rimMesh.position.set(x, -0.6, z);
+    rimMesh.castShadow = true;
+    rimMesh.receiveShadow = true;
+    scene.add(rimMesh);
+  }
+}
+
+/* ESP32 body */
+const espMat = new THREE.MeshStandardMaterial({ color:0x0f3d78, roughness:0.34, metalness:0.56 });
+const espBody = new THREE.Mesh(new THREE.BoxGeometry(4,0.5,3), espMat);
+espBody.position.set(0,-0.5,0);
+espBody.castShadow = true;
+espBody.receiveShadow = true;
+scene.add(espBody);
+
+/* chips */
+const chipMat = new THREE.MeshStandardMaterial({ color:0x111111, roughness:0.12, metalness:0.82 });
+const chip1 = new THREE.Mesh(new THREE.BoxGeometry(1,0.1,0.8), chipMat);
+chip1.position.set(-0.5,-0.2,0);
+chip1.castShadow = true;
+scene.add(chip1);
+const chip2 = new THREE.Mesh(new THREE.BoxGeometry(0.8,0.1,0.6), chipMat);
+chip2.position.set(1,-0.2,0.5);
+chip2.castShadow = true;
+scene.add(chip2);
+
+/* pins */
+const pinMat = new THREE.MeshStandardMaterial({ color:0x222222, roughness:0.12, metalness:0.95 });
+for(let i=-1.7;i<=1.7;i+=0.3){
+  const pinL = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.3,12), pinMat);
+  pinL.rotation.x = Math.PI/2;
+  pinL.position.set(-2.05,-0.5,i);
+  pinL.castShadow = true;
+  scene.add(pinL);
+  const pinR = pinL.clone();
+  pinR.position.set(2.05,-0.5,i);
+  scene.add(pinR);
+}
+
+/* silkscreen */
+const silkscreen = new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-1.8,0.26,-1.3),
+    new THREE.Vector3(1.8,0.26,-1.3),
+    new THREE.Vector3(1.8,0.26,1.3),
+    new THREE.Vector3(-1.8,0.26,1.3),
+    new THREE.Vector3(-1.8,0.26,-1.3)
+  ]),
+  new THREE.LineBasicMaterial({ color:0xffffff })
+);
+scene.add(silkscreen);
+
+/* LED */
+const ledMat = new THREE.MeshStandardMaterial({ color:0xaa0000, emissive:0xaa0000, emissiveIntensity:0.6, roughness:0.08, metalness:0.82 });
+const led = new THREE.Mesh(new THREE.SphereGeometry(0.25,32,32), ledMat);
+led.position.set(1.2,-0.2,1);
+led.castShadow = true;
+scene.add(led);
+const ledLight = new THREE.PointLight(0xff0000, 0.5, 6);
+ledLight.position.copy(led.position);
+scene.add(ledLight);
+
+/* servo body + horn */
+const servoBody = new THREE.Mesh(new THREE.BoxGeometry(1.5,1,2), new THREE.MeshStandardMaterial({ color:0x001f6b, metalness:0.45, roughness:0.42 }));
+servoBody.position.set(-3,0.5,-1);
+servoBody.castShadow = true; scene.add(servoBody);
+const servoHorn = new THREE.Mesh(new THREE.BoxGeometry(2.5,0.15,0.4), new THREE.MeshStandardMaterial({ color:0xf0f0f0, metalness:0.3, roughness:0.25 }));
+servoHorn.position.set(-3,1.05,-1);
+servoHorn.castShadow = true; scene.add(servoHorn);
+
+/* buzzer */
+const buzzer = new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.3,32), new THREE.MeshStandardMaterial({ color:0x550000, roughness:0.6, metalness:0.1 }));
+buzzer.rotation.x = Math.PI/2;
+buzzer.position.set(2.5,-0.5,-1);
+buzzer.castShadow = true; scene.add(buzzer);
+
+/* wires */
+function createCurvedWire(start,end,color){
+  const curve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(...start),
+    new THREE.Vector3((start[0]+end[0])/2, start[1]+1, (start[2]+end[2])/2),
+    new THREE.Vector3(...end)
+  );
+  const pts = curve.getPoints(28);
+  const geom = new THREE.BufferGeometry().setFromPoints(pts);
+  const mat = new THREE.LineBasicMaterial({ color });
+  const line = new THREE.Line(geom, mat);
+  scene.add(line);
+}
+const espPins = [
+  [2.05,-0.5,0.5],[2.05,-0.5,-0.5],[-2.05,-0.5,0.5],[-2.05,-0.5,-0.5],
+  [2.05,-0.5,1],[2.05,-0.5,-1],[-2.05,-0.5,1],[-2.05,-0.5,-1]
+];
+const colors = [0xff0000,0xffff00,0x0000ff,0xff00ff,0x00ff00,0xff5555,0x00ffff,0xffaa00];
+for(let i=0;i<espPins.length;i++){
+  let start = espPins[i];
+  let end;
+  if(i%3===0) end=[1.2,-0.2,1];
+  else if(i%3===1) end=[-3,0.5,-1];
+  else end=[2.5,-0.5,-1];
+  createCurvedWire(start,end,colors[i]);
+}
+
+/* ===========================
+   ANIMAÇÃO: servo, led, buzzer
+   - sem vibração do protótipo
+   =========================== */
+
+let alarm = false;
+let rotationSmooth = 0;
+let targetRotation = 0;
+let camZoom = camera.position.z;
+
+// controls buttons
+document.getElementById('reset').onclick = ()=> setAlarm(false);
+document.getElementById('detectGas').onclick = ()=> setAlarm(true);
+document.getElementById('zoomIn').onclick = ()=> camZoom = Math.max(3, camZoom - 1);
+document.getElementById('zoomOut').onclick = ()=> camZoom = Math.min(20, camZoom + 1);
+
+function setAlarm(on){
+  alarm = on;
+  if(!on){
+    targetRotation = 0;
+    led.material.emissiveIntensity = 0;
+    ledLight.intensity = 0;
+    buzzer.material.color.setHex(0x550000);
+  } else {
+    targetRotation = 180;
+    buzzer.material.color.setHex(0xff0000);
+  }
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+
+  // servo smoothing
+  rotationSmooth += (targetRotation - rotationSmooth) * 0.09;
+  const rads = THREE.MathUtils.degToRad(rotationSmooth);
+  servoHorn.rotation.y += (rads - servoHorn.rotation.y) * 0.18;
+
+  // camera zoom smoothing
+  camera.position.z += (camZoom - camera.position.z) * 0.12;
+
+  if(alarm){
+    const t = Date.now() * 0.008;
+    // richer LED pulse
+    const neon = 0.6 + Math.abs(Math.sin(t*8)) * 0.9 + Math.sin(t*2) * 0.12;
+    led.material.emissiveIntensity = neon;
+    ledLight.intensity = Math.min(3.2, neon * 0.7);
+
+    // buzzer subtle pulsation (scale), NO prototype vibration
+    const buzzScale = 1 + Math.sin(t * 24) * 0.04;
+    buzzer.scale.set(buzzScale, buzzScale, 1);
+  } else {
+    // relax transitions
+    led.material.emissiveIntensity += (0 - led.material.emissiveIntensity) * 0.08;
+    ledLight.intensity += (0 - ledLight.intensity) * 0.08;
+    buzzer.scale.x += (1 - buzzer.scale.x) * 0.08;
+    buzzer.scale.y += (1 - buzzer.scale.y) * 0.08;
+  }
+
+  // very subtle scene rotation for life (non-invasive)
+  scene.rotation.y += 0.00035;
+
+  renderer.render(scene, camera);
+}
+animate();
+
+/* RESPONSIVIDADE E TECLAS */
+window.addEventListener('resize', ()=>{
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
